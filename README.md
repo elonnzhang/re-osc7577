@@ -12,6 +12,14 @@ re /usr/bin/printf '<%s>\n' 'a b' ''
 
 When Rex Server restarts, it can relaunch `re` if its trust rules permit the recorded command. This starts a new process, not a memory snapshot. If Herdr Server is still running, `re herdr` reconnects to the live session. Other commands need their own session file, ID, or reconnect option to recover state.
 
+## Install on macOS
+
+```sh
+brew install elonnzhang/tap/re
+```
+
+Or download a binary from [GitHub Releases](https://github.com/elonnzhang/re-osc7577/releases). The optional rlm plugin is in the source checkout and is not installed by Homebrew.
+
 ## Build
 
 ```sh

@@ -13,6 +13,14 @@ re /usr/bin/printf '<%s>\n' 'a b' ''
 
 重启不等于恢复进程内存。Herdr Server 还在时，`re herdr` 会重新连接；其他程序需要自身的会话文件、会话 ID 或重连参数才能回到之前的状态。
 
+## 在 macOS 上安装
+
+```sh
+brew install elonnzhang/tap/re
+```
+
+也可以从 [GitHub Releases](https://github.com/elonnzhang/re-osc7577/releases) 下载二进制。可选的 rlm 插件在源码目录中，Homebrew 不会安装它。
+
 ## 构建
 
 ```sh
