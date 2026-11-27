@@ -20,6 +20,7 @@ cleanup() {
     rm -rf -- "$run"
   fi
 }
+direct_add() { REX_SERVER="$sock" REX_BIN_DIR="$run/rex-cli" "$re" add "$@"; }
 r() { "$rex" --server "$sock" --autostart=false "$@"; }
 rl() {
   "$rlm" --rex "$rex" -S "$sock" --lang en --dir "$run/scripts" \
@@ -67,7 +68,7 @@ launch() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-mkdir -p "$run/home" "$run/xdg" "$run/allowed" "$run/standalone" "$run/outside"
+mkdir -p "$run/rex-cli" "$run/home" "$run/xdg" "$run/allowed" "$run/standalone" "$run/outside"
 printf 'rex.set("resume.defaults", false)\n' >"$run/init.lua"
 cp "$run/init.lua" "$run/original.lua"
 cat >"$run/fixture" <<'FIXTURE'
@@ -79,6 +80,7 @@ FIXTURE
 chmod 700 "$run/fixture"
 export HOME="$run/home" ZDOTDIR="$run/home" XDG_CONFIG_HOME="$run/xdg"
 export XDG_STATE_HOME="$run/xdg" XDG_DATA_HOME="$run/xdg"
+ln -s "$rex" "$run/rex-cli/rex"
 unset REX_SERVER REX_SESSION REX_BLOCK REX_CLIENT REX_CONFIG OSC7577_TOKEN
 "$re" rex install --config "$run/init.lua"
 cmp "$run/original.lua" "$run"/init.lua.re-backup-*
@@ -106,12 +108,14 @@ standalone="$XDG_CONFIG_HOME/re/re.lua"
 [[ ! -e "$standalone" ]]
 jq -e '(.rules | length) == 1 and (.rules[0].dirs | length) == 1' "$rules" >/dev/null
 cp "$rules" "$run/rlm-before.json"
-(cd "$run/standalone" && "$re" add "$run/fixture" 'argument with spaces')
+(cd "$run/standalone" && direct_add "$run/fixture" 'argument with spaces') | grep -F "Rex configuration reloaded."
 cp "$standalone" "$run/standalone-before.lua"
-(cd "$run/standalone" && "$re" add "$run/fixture" 'argument with spaces')
+(cd "$run/standalone" && direct_add "$run/fixture" 'argument with spaces') >"$run/duplicate.log"
+grep -F "Resume rule already exists" "$run/duplicate.log"
+if grep -F "Rex configuration reloaded" "$run/duplicate.log"; then exit 1; fi
 cmp "$standalone" "$run/standalone-before.lua"
-"$re" add --dir "$run/standalone" /usr/bin/printf '%s' ']=] "你好"'
-! "$re" add --dir / "$run/fixture" 'argument with spaces'
+direct_add --no-reload --dir "$run/standalone" /usr/bin/printf '%s' ']=] "你好"'
+! direct_add --dir / "$run/fixture" 'argument with spaces'
 cmp "$rules" "$run/rlm-before.json"
 cp "$standalone" "$run/standalone-before.lua"
 rl run re add --dir "$run/allowed" /bin/sleep 60
@@ -120,7 +124,7 @@ jq -e '(.rules | length) == 2 and .rules[1].argv == ["/bin/sleep","60"]' "$rules
 rule_id="$(jq -r '.rules[0].id' "$rules")"
 id="re_$rule_id"
 standalone_id="re_cli_$rule_id"
-r config reload
+direct_add --dir "$run/standalone" /bin/date | grep -F "Rex configuration reloaded."
 r config check "$run/init.lua" >"$run/config-check.log"
 grep "$id" "$run/config-check.log"
 grep "$standalone_id" "$run/config-check.log"

@@ -39,13 +39,12 @@ Choose one source for each rule. Both match the exact command and arguments in t
 **Standalone (no rlm).** Use the built binary at a stable path:
 
 ```sh
-re add herdr     # Permit this exact command in the current directory and its descendants
 re rex install   # Import standalone rules from Rex's init.lua (once)
-rex config reload
+re add herdr     # Permit this exact command in the current directory and its descendants
 re herdr         # Start Herdr with a recoverable command
 ```
 
-`re add` writes `$XDG_CONFIG_HOME/re/re.lua` (default: `~/.config/re/re.lua`). `re rex install` adds only the import, backs up an existing `init.lua`, and is safe to repeat. It uses `REX_CONFIG` or the standard Rex config path; pass `--config PATH` for a custom file. It does not reload a running server. You can edit the JSON block in the standalone rules file; `re add` validates it and preserves the surrounding loader. Keep custom Lua in a separate file. After later additions, run `rex config reload` on the Rex server.
+`re add` writes `$XDG_CONFIG_HOME/re/re.lua` (default: `~/.config/re/re.lua`). `re rex install` adds only the import, backs up an existing `init.lua`, and is safe to repeat. It uses `REX_CONFIG` or the standard Rex config path; pass `--config PATH` for a custom file. It does not reload a running server. You can edit the JSON block in the standalone rules file; `re add` validates it and preserves the surrounding loader. Keep custom Lua in a separate file. After saving a new rule, standalone `re add` reloads the running local Rex server without starting or restarting it. Use `re add --no-reload …` to batch changes and reload once. If reload fails, the rule stays saved; retry with `rex config reload`.
 
 **Via rlm.** Install the [re plugin](plugin/re/README.md) from the project directory, then add a rule from a Rex pane:
 
@@ -71,6 +70,7 @@ Look for both `trusted: true` and `chosen: true`. Reopening the Rex client only 
 
 ```sh
 ./test-rex.sh generic    # Verify exact arguments across a restart.
+./test-rex.sh escaped    # Verify external add survives a restart without invoking re add.
 ./test-rex.sh            # Reattach Herdr, then verify clean exit.
 ./plugin/test-rex-rlm.sh # Verify plugin installation, rules, and relaunch.
 ```

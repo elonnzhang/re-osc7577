@@ -86,7 +86,7 @@ function M.setup(opts)
     seen[id] = true
 
     local argc = array(rule.argv, 63, "argv")
-    local target = text(rule.argv[1], "target")
+    local target = text(rule.argv[rule.argv[1] == "--" and 2 or 1], "target")
     if target:sub(1, 1) == "/" then
       absolute(target, "target")
     elseif not target:match("^[a-zA-Z0-9_][a-zA-Z0-9_.+-]*$") then

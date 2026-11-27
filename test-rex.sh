@@ -3,7 +3,7 @@
 # service is targeted. The temp directory is retained for its test logs.
 set -euo pipefail
 mode=${1:-herdr}
-[[ "$mode" == herdr || "$mode" == generic ]]
+[[ "$mode" == herdr || "$mode" == generic || "$mode" == escaped ]]
 root=$(cd -- "$(dirname -- "$0")" && pwd -P)
 rex_bin=${REX_BIN:-"/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"}
 herdr_bin=${HERDR_BIN:-$(command -v herdr || true)}
@@ -75,7 +75,7 @@ await_file() {
   done
   cmp "$tmp/expected" "$file"
 }
-if [[ "$mode" == generic ]]; then
+if [[ "$mode" == generic || "$mode" == escaped ]]; then
   fixture="$tmp/bin/fixture"
   cat >"$fixture" <<'FIXTURE'
 #!/bin/bash
@@ -89,29 +89,43 @@ FIXTURE
   chmod 700 "$fixture"
   args=('a b' "x'y" '' '$HOME; literal' '--flag')
   printf '%s\0' "${args[@]}" >"$tmp/expected"
+  launch_target=("$fixture")
+  rule_id=regeneric
+  if [[ "$mode" == escaped ]]; then
+    ln -s "$fixture" "$tmp/bin/add"
+    launch_target=(-- add)
+    "$re" rex install --config "$tmp/init.lua"
+    "$re" add --no-reload --dir "$tmp/work" add "${args[@]}"
+    rule_id=$(awk -F '"' '/"id"/ { print "re_cli_" $4; exit }' "$XDG_CONFIG_HOME/re/re.lua")
+    [[ -n "$rule_id" ]]
+  else
   cat >>"$tmp/init.lua" <<RULE
 rex.set("resume.trust.regeneric", {
   command = { "$re", "$fixture", "a b", "x'y", "", "\$HOME; literal", "--flag" },
   dir = "$tmp/work",
 })
 RULE
+  fi
   start_rex initial
   r new test --cwd "$tmp/work" --shell none --json -- /bin/bash --noprofile --norc -i >"$tmp/new.json"
   block=$(r block ls --all --quiet --short=false)
   [[ -n "$block" && "$block" != *$'\n'* ]]
-  printf -v launch '%q ' "$re" "$fixture" "${args[@]}"
+  printf -v launch '%q ' "$re" "${launch_target[@]}" "${args[@]}"
   r send -b "$block" "$launch"
   r send-key -b "$block" enter
   await_record "$block" "$tmp/before.json"
   cat "$tmp/before.json"
-  jq -e 'any(.records[]; .trusted and .chosen and .rule == "regeneric")' "$tmp/before.json" >/dev/null
+  jq -e --arg rule "$rule_id" 'any(.records[]; .trusted and .chosen and .rule == $rule)' "$tmp/before.json" >/dev/null
   await_file "$tmp/work/observed.first"
   stop_rex
   start_rex restored
   block=$(r block ls --all --quiet --short=false)
   [[ -n "$block" && "$block" != *$'\n'* ]]
   await_record "$block" "$tmp/after.json"
-  jq -e 'any(.records[]; .trusted and .chosen and .rule == "regeneric")' "$tmp/after.json" >/dev/null
+  jq -e --arg rule "$rule_id" 'any(.records[]; .trusted and .chosen and .rule == $rule)' "$tmp/after.json" >/dev/null
+  if [[ "$mode" == escaped ]]; then
+    jq -e 'any(.records[]; .command[1:3] == ["--","add"])' "$tmp/after.json" >/dev/null
+  fi
   await_file "$tmp/work/observed.second"
   grep -i 'resuming saved program' "$tmp/rex-restored.log"
   printf 'PASS: original and restarted argv are byte-identical; token never reached the child.\n'

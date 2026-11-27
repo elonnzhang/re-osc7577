@@ -15,7 +15,7 @@ func TestAddRuleAcceptsHandEditedStandaloneJSON(t *testing.T) {
 	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := addRule(path, standaloneSource, "/opt/bin/re", []string{"herdr"}, "/workspace/added"); err != nil {
+	if _, err := addRule(path, standaloneSource, "/opt/bin/re", []string{"herdr"}, "/workspace/added"); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
@@ -43,7 +43,7 @@ func TestAddRuleRejectsInvalidStandaloneEdits(t *testing.T) {
 			if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := addRule(path, standaloneSource, "/opt/bin/re", []string{"herdr"}, "/new"); err == nil {
+			if _, err := addRule(path, standaloneSource, "/opt/bin/re", []string{"herdr"}, "/new"); err == nil {
 				t.Fatal("accepted an invalid edit")
 			}
 			data, err := os.ReadFile(path)

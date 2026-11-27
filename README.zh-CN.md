@@ -40,13 +40,12 @@ go build -o re .
 **独立使用，不依赖 rlm。** 在目标工作目录运行以下命令，使用固定路径下的 `re` 二进制：
 
 ```sh
-re add herdr     # 允许在当前目录及子目录恢复这条命令
 re rex install   # 在 Rex 的 init.lua 中导入独立规则，只需一次
-rex config reload
+re add herdr     # 允许在当前目录及子目录恢复这条命令
 re herdr         # 启动 Herdr，并向 Rex 注册恢复命令
 ```
 
-`re add` 写入 `$XDG_CONFIG_HOME/re/re.lua`（默认 `~/.config/re/re.lua`）。`re rex install` 只加导入段，已有 `init.lua` 会先备份，重复执行不会重复插入。命令优先使用 `REX_CONFIG`，否则用 Rex 默认路径；也可通过 `--config PATH` 指定。它不会自动重载。可以手改独立规则文件中的 JSON；`re add` 会校验数据并保留外层加载代码。自定义 Lua 请放在单独的文件里。以后加规则只需在 Rex 服务所在机器执行 `rex config reload`。
+`re add` 写入 `$XDG_CONFIG_HOME/re/re.lua`（默认 `~/.config/re/re.lua`）。`re rex install` 只加导入段，已有 `init.lua` 会先备份，重复执行不会重复插入。命令优先使用 `REX_CONFIG`，否则用 Rex 默认路径；也可通过 `--config PATH` 指定。它不会自动重载。可以手改独立规则文件中的 JSON；`re add` 会校验数据并保留外层加载代码。自定义 Lua 请放在单独的文件里。独立模式新增规则后会立即重载本机正在运行的 Rex，不会启动或重启服务。批量添加可以用 `re add --no-reload …`，最后重载一次。如果重载失败，已保存的规则不会丢，修正问题后运行 `rex config reload`。
 
 **通过 rlm。** 在项目目录安装 [re 插件](plugin/re/README.zh-CN.md)，再从 Rex 窗格添加规则：
 
@@ -72,6 +71,7 @@ rex block call -b "$REX_BLOCK" program_resume_records
 
 ```sh
 ./test-rex.sh generic    # 重启前后核对 argv，包括空串和 shell 特殊字符
+./test-rex.sh escaped    # 验证外部 add 命令重启后不会变成规则管理命令
 ./test-rex.sh            # 重启后重连同一个 Herdr 终端，再正常退出并检查记录
 ./plugin/test-rex-rlm.sh # 验证 rlm 插件的安装、规则和恢复
 ```

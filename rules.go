@@ -13,9 +13,11 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"re-osc7577/pkg/osc-7577"
 )
 
-const addUsage = "usage: re add [--source standalone|rlm] [--dir DIR] <cmd> [args...]"
+const addUsage = "usage: re add [--source standalone|rlm] [--no-reload] [--dir DIR] <cmd> [args...]"
 const maxRules = 64
 
 type ruleSource string
@@ -52,6 +54,10 @@ func addCommand(args []string) (int, error) {
 		if source != standaloneSource && source != rlmSource {
 			return 2, errors.New(addUsage)
 		}
+	}
+	noReload := source == rlmSource
+	if len(args) > 0 && args[0] == "--no-reload" {
+		noReload, args = true, args[1:]
 	}
 	dir, err := os.Getwd()
 	if err != nil {
@@ -105,10 +111,23 @@ func addCommand(args []string) (int, error) {
 		path = filepath.Join(config, "rlm", "re.json")
 		next = "Run rlm enable re the first time, or rex config reload if already enabled."
 	}
-	if err := addRule(path, source, self, args, dir); err != nil {
+	changed, err := addRule(path, source, self, resumeArgs(args), dir)
+	if err != nil {
 		return 1, err
 	}
-	fmt.Printf("Saved resume rule for %s in %s (%s). %s\n", args[0], dir, path, next)
+	if !changed {
+		fmt.Printf("Resume rule already exists for %s in %s (%s).\n", args[0], dir, path)
+		return 0, nil
+	}
+	fmt.Printf("Saved resume rule for %s in %s (%s).\n", args[0], dir, path)
+	if noReload {
+		fmt.Println(next)
+		return 0, nil
+	}
+	if err := reloadRex(); err != nil {
+		return 1, fmt.Errorf("rule saved, but Rex did not reload; run rex config reload after resolving the error: %w", err)
+	}
+	fmt.Println("Rex configuration reloaded.")
 	return 0, nil
 }
 
@@ -219,7 +238,11 @@ func validateStandaloneRules(file rulesFile) error {
 			return fmt.Errorf("invalid or duplicate rule id %q", rule.ID)
 		}
 		seen[rule.ID] = true
-		if len(rule.Argv) == 0 || (!bareCommand.MatchString(rule.Argv[0]) && !cleanAbsolute(rule.Argv[0])) ||
+		target := rule.Argv
+		if len(target) > 0 && target[0] == "--" {
+			target = target[1:]
+		}
+		if len(target) == 0 || (!bareCommand.MatchString(target[0]) && !cleanAbsolute(target[0])) ||
 			len(rule.Dirs) == 0 || len(rule.Dirs) > maxRules {
 			return fmt.Errorf("rule %q needs a command and one or more scoped directories", rule.ID)
 		}
@@ -227,7 +250,7 @@ func validateStandaloneRules(file rulesFile) error {
 			if !cleanAbsolute(dir) {
 				return fmt.Errorf("rule %q needs a clean absolute directory narrower than /", rule.ID)
 			}
-			if _, err := arm(1, time.Unix(0, 0), append([]string{file.Binary}, rule.Argv...), dir); err != nil {
+			if err := osc7577.ValidateFields(append([]string{file.Binary}, rule.Argv...), dir); err != nil {
 				return fmt.Errorf("rule %q: %w", rule.ID, err)
 			}
 		}
@@ -235,21 +258,26 @@ func validateStandaloneRules(file rulesFile) error {
 	return nil
 }
 
-func addRule(path string, source ruleSource, binary string, argv []string, dir string) error {
-	body, err := arm(os.Getpid(), time.Now(), append([]string{binary}, argv...), dir)
-	if err != nil {
-		return err
+func addRule(path string, source ruleSource, binary string, argv []string, dir string) (bool, error) {
+	// The signed MAC has a fixed length, so the token is not needed for this size check.
+	report := osc7577.ArmReport{
+		Header: osc7577.ReportHeader{PID: os.Getpid(), Time: time.Now()},
+		Argv:   append([]string{binary}, argv...),
+		Cwd:    dir,
 	}
-	if len(encode(body, "")) > 2048 {
-		return errors.New("rule exceeds the OSC 7577 report size limit")
+	if _, err := report.Encode(""); err != nil {
+		if errors.Is(err, osc7577.ErrFrameTooLarge) {
+			return false, errors.New("rule exceeds the OSC 7577 report size limit")
+		}
+		return false, err
 	}
 	parent := filepath.Dir(path)
 	if err := os.MkdirAll(parent, 0o700); err != nil {
-		return err
+		return false, err
 	}
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer lock.Close()
 	for {
@@ -259,7 +287,7 @@ func addRule(path string, source ruleSource, binary string, argv []string, dir s
 		}
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	file := rulesFile{Binary: binary}
@@ -267,32 +295,32 @@ func addRule(path string, source ruleSource, binary string, argv []string, dir s
 	if data, err := os.ReadFile(path); err == nil {
 		layout, err = decodeRules(data, source, &file)
 		if err != nil {
-			return fmt.Errorf("read rules: %w", err)
+			return false, fmt.Errorf("read rules: %w", err)
 		}
 		if file.Binary != binary {
-			return errors.New("existing rules use a different re binary; review the rules file before migrating")
+			return false, errors.New("existing rules use a different re binary; review the rules file before migrating")
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
 
 	index := slices.IndexFunc(file.Rules, func(r rule) bool { return slices.Equal(r.Argv, argv) })
 	if index >= 0 {
 		r := &file.Rules[index]
 		if slices.Contains(r.Dirs, dir) {
-			return nil
+			return false, nil
 		}
 		if len(r.Dirs) >= maxRules {
-			return errors.New("maximum directories per rule reached")
+			return false, errors.New("maximum directories per rule reached")
 		}
 		r.Dirs = append(r.Dirs, dir)
 	} else {
 		if len(file.Rules) >= maxRules {
-			return errors.New("maximum resume rules reached")
+			return false, errors.New("maximum resume rules reached")
 		}
 		argsJSON, err := json.Marshal(argv)
 		if err != nil {
-			return err
+			return false, err
 		}
 		hash := sha256.Sum256(argsJSON)
 		id := fmt.Sprintf("cmd_%x", hash[:12])
@@ -305,16 +333,17 @@ func addRule(path string, source ruleSource, binary string, argv []string, dir s
 
 	data, err := encodeRules(file, source, layout)
 	if err != nil {
-		return err
+		return false, err
 	}
 	tmp, err := os.CreateTemp(parent, ".re-rules-*")
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer os.Remove(tmp.Name())
 	_, writeErr := tmp.Write(data)
 	if err := errors.Join(writeErr, tmp.Close()); err != nil {
-		return err
+		return false, err
 	}
-	return os.Rename(tmp.Name(), path)
+	err = os.Rename(tmp.Name(), path)
+	return err == nil, err
 }
