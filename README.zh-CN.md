@@ -46,7 +46,7 @@ rex config reload
 re herdr         # 启动 Herdr，并向 Rex 注册恢复命令
 ```
 
-`re add` 写入 `$XDG_CONFIG_HOME/re/re.lua`（默认 `~/.config/re/re.lua`）。`re rex install` 只加导入段，已有 `init.lua` 会先备份，重复执行不会重复插入。命令优先使用 `REX_CONFIG`，否则用 Rex 默认路径；也可通过 `--config PATH` 指定。它不会自动重载。以后加规则只需在 Rex 服务所在机器执行 `rex config reload`。
+`re add` 写入 `$XDG_CONFIG_HOME/re/re.lua`（默认 `~/.config/re/re.lua`）。`re rex install` 只加导入段，已有 `init.lua` 会先备份，重复执行不会重复插入。命令优先使用 `REX_CONFIG`，否则用 Rex 默认路径；也可通过 `--config PATH` 指定。它不会自动重载。可以手改独立规则文件中的 JSON；`re add` 会校验数据并保留外层加载代码。自定义 Lua 请放在单独的文件里。以后加规则只需在 Rex 服务所在机器执行 `rex config reload`。
 
 **通过 rlm。** 在项目目录安装 [re 插件](plugin/re/README.zh-CN.md)，再从 Rex 窗格添加规则：
 

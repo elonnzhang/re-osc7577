@@ -45,7 +45,7 @@ rex config reload
 re herdr         # Start Herdr with a recoverable command
 ```
 
-`re add` writes `$XDG_CONFIG_HOME/re/re.lua` (default: `~/.config/re/re.lua`). `re rex install` adds only the import, backs up an existing `init.lua`, and is safe to repeat. It uses `REX_CONFIG` or the standard Rex config path; pass `--config PATH` for a custom file. It does not reload a running server. After later additions, run `rex config reload` on the Rex server.
+`re add` writes `$XDG_CONFIG_HOME/re/re.lua` (default: `~/.config/re/re.lua`). `re rex install` adds only the import, backs up an existing `init.lua`, and is safe to repeat. It uses `REX_CONFIG` or the standard Rex config path; pass `--config PATH` for a custom file. It does not reload a running server. You can edit the JSON block in the standalone rules file; `re add` validates it and preserves the surrounding loader. Keep custom Lua in a separate file. After later additions, run `rex config reload` on the Rex server.
 
 **Via rlm.** Install the [re plugin](plugin/re/README.md) from the project directory, then add a rule from a Rex pane:
 
